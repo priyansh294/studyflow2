@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14b8a6" />
+      <stop offset="45%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+    
+    
+    <linearGradient id="sproutGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#6ee7b7" />
+    </linearGradient>
+
+    
+    <linearGradient id="pageGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e2e8f0" />
+    </linearGradient>
+
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#042f2e" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)" />
+
+  
+  <g filter="url(#softShadow)">
+    
+    <path d="M120 350 C150 320, 205 315, 256 335 C307 315, 362 320, 392 350 C392 350, 396 362, 392 375 C365 348, 310 342, 256 362 C202 342, 147 348, 120 375 C116 362, 120 350, 120 350 Z" fill="url(#pageGrad)" />
+    
+    
+    <path d="M256 345 C256 260, 252 185, 238 140 C246 115, 262 95, 262 95 C262 95, 272 120, 268 150 C258 205, 256 280, 256 345 Z" fill="#ccfbf1" />
+
+    
+    <path d="M245 220 C195 180, 142 195, 135 235 C150 265, 205 265, 245 245 Z" fill="url(#sproutGrad)" />
+    <path d="M245 220 C190 205, 155 218, 135 235 C160 250, 205 250, 245 245 Z" fill="#10b981" opacity="0.3" />
+
+    
+    <path d="M185 270 L242 327 L382 155" stroke="#ffffff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <path d="M185 270 L242 327 L382 155" stroke="url(#sproutGrad)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+    
+    <path d="M382 155 C395 140, 400 120, 385 110 C365 115, 355 130, 368 145 Z" fill="#6ee7b7" />
+  </g>
+</svg>
