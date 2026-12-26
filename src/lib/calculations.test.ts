@@ -226,4 +226,20 @@ describe('StudyFlow 2.0 Section 4 calculation rules', () => {
 
     expect(dash.habitStats[0].currentStreak).toBe(3);
   });
+
+  it('counts ticks made before the habit was created (backfilling)', () => {
+    const h = makeHabit({ id: 'h1', name: 'Oracle', created_at: '2026-12-05' });
+    const dash = computeMonthDashboard({
+      year: 2026,
+      monthIndex: 11,
+      today,
+      habits: [h],
+      logs: makeLogs('h1', ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']),
+      studySessions: [],
+    });
+    const stats = dash.habitStats[0];
+    expect(stats.currentStreak).toBe(5);
+    expect(stats.completed).toBe(5);
+    expect(stats.goal).toBe(31);
+  });
 });

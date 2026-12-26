@@ -214,6 +214,19 @@ export function calcHabitStreak(
   return streak;
 }
 
+/** Backfilling: a habit starts at its earliest tick if that is before its creation date. */
+export function withBackfilledStart(habits: Habit[], logs: HabitLog[]): Habit[] {
+  const earliest = new Map<string, string>();
+  for (const l of logs) {
+    const first = earliest.get(l.habit_id);
+    if (l.completed && (!first || l.log_date < first)) earliest.set(l.habit_id, l.log_date);
+  }
+  return habits.map((h) => {
+    const first = earliest.get(h.id);
+    return first && first < toLocalDateString(h.created_at) ? { ...h, created_at: first } : h;
+  });
+}
+
 /** Compute goal, possible-up-to-today, completed, percentage, and streak for one habit in a month. */
 export function calcHabitMonthStats(
   habit: Habit,
@@ -427,7 +440,8 @@ export function computeMonthDashboard(params: {
   studySessions: StudySession[];
   serverStreaks?: Record<string, number>;
 }) {
-  const { year, monthIndex, today, habits, logs, studySessions, serverStreaks } = params;
+  const { year, monthIndex, today, logs, studySessions, serverStreaks } = params;
+  const habits = withBackfilledStart(params.habits, logs);
   const monthStart = getMonthStart(year, monthIndex);
   const monthEnd = getMonthEnd(year, monthIndex);
   const { days, weeks } = buildMonthCalendar(year, monthIndex, today);
