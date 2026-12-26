@@ -36,10 +36,10 @@ export function isLogCompleted(completedSet: Set<string>, habitId: string, dateS
 }
 
 /**
- * Determine whether a habit is active on a given local YYYY-MM-DD date.
- * - Must exist on or before that date (`date >= createdDate`).
- * - Archived habits remain visible & counted on days up through their archive date,
- *   so past months preserve history accurately.
+- Determine whether a habit is active on a given local YYYY-MM-DD date.
+- - Must exist on or before that date (`date >= createdDate`).
+- - Archived habits remain visible & counted on days up through their archive date,
+-   so past months preserve history accurately.
  */
 export function isHabitActiveOnDate(habit: Habit, dateStr: string): boolean {
   const created = toLocalDateString(habit.created_at);
@@ -77,9 +77,9 @@ export function countActiveDaysInList(habit: Habit, dates: string[]): number {
 }
 
 /**
- * Daily completion (SRS Section 4):
- * daily habits ticked on a date ÷ daily habits active on that date.
- * Returns percent = null when denominator is 0.
+- Daily completion (SRS Section 4):
+- daily habits ticked on a date ÷ daily habits active on that date.
+- Returns percent = null when denominator is 0.
  */
 export function calcDailyCompletion(
   habits: Habit[],
@@ -101,10 +101,10 @@ export function calcDailyCompletion(
 }
 
 /**
- * Current streak for a habit (SRS Section 4):
- * - Daily: consecutive completed active days. An unticked today does NOT break it until the day ends.
- * - Weekly: consecutive ISO weeks with at least 1 tick (or goal met). An unticked current week does not break it.
- * - Monthly: consecutive months with at least 1 tick. An unticked current month does not break it.
+- Current streak for a habit (SRS Section 4):
+- - Daily: consecutive completed active days. An unticked today does NOT break it until the day ends.
+- - Weekly: consecutive ISO weeks with at least 1 tick (or goal met). An unticked current week does not break it.
+- - Monthly: consecutive months with at least 1 tick. An unticked current month does not break it.
  */
 export function calcHabitStreak(
   habit: Habit,
@@ -267,7 +267,7 @@ export function calcHabitMonthStats(
     : null;
 
   const currentStreak =
-    habit.frequency === 'daily' && serverStreaks && serverStreaks[habit.id] !== undefined
+    serverStreaks && serverStreaks[habit.id] !== undefined
       ? serverStreaks[habit.id]
       : calcHabitStreak(habit, completedSet, today);
 
@@ -284,9 +284,9 @@ export function calcHabitMonthStats(
 }
 
 /**
- * Monthly completion (SRS Section 4):
- * ticks so far ÷ ticks possible up to today, so future days do not lower the score.
- * Uses daily habits (primary tracker grid) + weekly/monthly habits proportionally capped to their target.
+- Monthly completion (SRS Section 4):
+- ticks so far ÷ ticks possible up to today, so future days do not lower the score.
+- Uses daily habits (primary tracker grid) + weekly/monthly habits proportionally capped to their target.
  */
 export function calcMonthlyCompletion(habitStats: HabitMonthStats[]): RatioMetric {
   let completed = 0;
@@ -307,7 +307,7 @@ export function calcMonthlyCompletion(habitStats: HabitMonthStats[]): RatioMetri
 }
 
 /**
- * Weekly completion for a given ISO week (Monday start) up to today.
+- Weekly completion for a given ISO week (Monday start) up to today.
  */
 export function calcWeeklyCompletion(
   habits: Habit[],

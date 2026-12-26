@@ -185,4 +185,45 @@ describe('StudyFlow 2.0 Section 4 calculation rules', () => {
     expect(getPlantStage(92).name).toBe('Budding');
     expect(getPlantStage(100).name).toBe('Full Bloom');
   });
+
+  it('applies serverStreaks to daily, weekly, and monthly habits beyond the 90-day client window', () => {
+    const dailyHabit = makeHabit({ id: 'h-daily', name: 'Daily Read', created_at: '2026-01-01', frequency: 'daily' });
+    const weeklyHabit = makeHabit({ id: 'h-weekly', name: 'Weekly Review', created_at: '2026-01-01', frequency: 'weekly' });
+    const monthlyHabit = makeHabit({ id: 'h-monthly', name: 'Monthly Exam', created_at: '2026-01-01', frequency: 'monthly' });
+
+    const dash = computeMonthDashboard({
+      year: 2026,
+      monthIndex: 11,
+      today,
+      habits: [dailyHabit, weeklyHabit, monthlyHabit],
+      logs: [], // simulate logs older than 90-day window
+      studySessions: [],
+      serverStreaks: {
+        'h-daily': 120,
+        'h-weekly': 20,
+        'h-monthly': 11,
+      },
+    });
+
+    expect(dash.habitStats.find((s) => s.habit.id === 'h-daily')?.currentStreak).toBe(120);
+    expect(dash.habitStats.find((s) => s.habit.id === 'h-weekly')?.currentStreak).toBe(20);
+    expect(dash.habitStats.find((s) => s.habit.id === 'h-monthly')?.currentStreak).toBe(11);
+  });
+
+  it('falls back to local streak calculation when serverStreaks is undefined', () => {
+    const h1 = makeHabit({ id: 'h1', name: 'Notes Review', created_at: '2026-12-01' });
+    const logs = makeLogs('h1', ['2026-12-02', '2026-12-03', '2026-12-04']);
+
+    const dash = computeMonthDashboard({
+      year: 2026,
+      monthIndex: 11,
+      today,
+      habits: [h1],
+      logs,
+      studySessions: [],
+      serverStreaks: undefined,
+    });
+
+    expect(dash.habitStats[0].currentStreak).toBe(3);
+  });
 });

@@ -28,7 +28,12 @@ const EMPTY_DATA: TrackerData = {
   studySessions: [],
 };
 
-export function useTracker(repository: TrackerRepository, year: number, monthIndex: number) {
+export function useTracker(
+  repository: TrackerRepository,
+  year: number,
+  monthIndex: number,
+  today: string = getLocalToday(),
+) {
   const [data, setData] = useState<TrackerData>(EMPTY_DATA);
   const [serverStreaks, setServerStreaks] = useState<Record<string, number> | undefined>(undefined);
   const [loading, setLoading] = useState(true);
@@ -36,6 +41,7 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastSeq = useRef(0);
   const requestIdRef = useRef(0);
+  const streakRequestIdRef = useRef(0);
   const dataRef = useRef<TrackerData>(data);
   dataRef.current = data;
 
@@ -54,20 +60,46 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
     }, kind === 'error' ? 5000 : 3000);
   }, []);
 
+  const refreshStreaks = useCallback(
+    async (asOf: string) => {
+      if (!repository.loadStreaks) {
+        setServerStreaks(undefined);
+        return;
+      }
+      const streakReqId = ++streakRequestIdRef.current;
+      try {
+        const freshStreaks = await repository.loadStreaks(asOf);
+        if (streakReqId !== streakRequestIdRef.current) return; // Ignore stale response
+        setServerStreaks(freshStreaks);
+      } catch {
+        // Never fail/revert data on streak RPC error; fall back to local calculation
+        if (streakReqId !== streakRequestIdRef.current) return;
+        setServerStreaks(undefined);
+      }
+    },
+    [repository],
+  );
+
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
+    const streakReqId = ++streakRequestIdRef.current;
     setLoading(true);
     setLoadError(null);
     try {
+      const streaksPromise = repository.loadStreaks
+        ? repository.loadStreaks(today).catch(() => undefined)
+        : Promise.resolve(undefined);
+
       const [loaded, streaks] = await Promise.all([
         repository.loadAll(monthStart, monthEnd),
-        repository.loadStreaks
-          ? repository.loadStreaks(getLocalToday())
-          : Promise.resolve(undefined),
+        streaksPromise,
       ]);
+
       if (requestId !== requestIdRef.current) return; // Ignore stale response
       setData(loaded);
-      setServerStreaks(streaks);
+      if (streakReqId === streakRequestIdRef.current) {
+        setServerStreaks(streaks);
+      }
     } catch (err) {
       if (requestId !== requestIdRef.current) return; // Ignore stale error
       const msg = err instanceof Error ? err.message : 'Unable to load tracker data.';
@@ -78,11 +110,20 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
         setLoading(false);
       }
     }
-  }, [repository, monthStart, monthEnd, pushToast]);
+  }, [repository, monthStart, monthEnd, today, pushToast]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Reload streaks whenever "today" rolls over at midnight (without needing full reload if same month)
+  const prevTodayRef = useRef(today);
+  useEffect(() => {
+    if (prevTodayRef.current !== today) {
+      prevTodayRef.current = today;
+      void refreshStreaks(today);
+    }
+  }, [today, refreshStreaks]);
 
   // Listen to Focus Mode / Progress hours updates (FR-15)
   useEffect(() => {
@@ -101,10 +142,9 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
     });
   }, [repository, pushToast]);
 
-  /** FR-03 & NFR: Optimistic tick (<100ms) with revert + error notification if saving fails. */
+  /** FR-03 & NFR: Optimistic tick (<100ms) with revert only if saving the tick itself fails. */
   const toggleHabitLog = useCallback(
     async (habitId: string, logDate: string) => {
-      const today = getLocalToday();
       if (logDate > today) {
         pushToast('info', 'Future dates cannot be ticked.');
         return;
@@ -115,7 +155,6 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
       const nextCompleted = !(existing?.completed ?? false);
       const userId = dataRef.current.habits.find((h) => h.id === habitId)?.user_id ?? 'local-demo-user';
 
-      // Immediate optimistic state update
       const optimisticLogs: HabitLog[] = existing
         ? prevLogs.map((l) =>
             l.habit_id === habitId && l.log_date === logDate ? { ...l, completed: nextCompleted } : l,
@@ -124,20 +163,32 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
 
       setData((prev) => ({ ...prev, logs: optimisticLogs }));
 
+      // 1. Save the tick itself — revert only if this fails
       try {
         await repository.setHabitLog(habitId, logDate, nextCompleted);
-        if (repository.loadStreaks) {
-          const freshStreaks = await repository.loadStreaks(today);
-          setServerStreaks(freshStreaks);
-        }
       } catch (err) {
-        // Revert optimistic tick cleanly on error
         setData((prev) => ({ ...prev, logs: prevLogs }));
         const msg = err instanceof Error ? err.message : 'Failed to save tick. Reverted.';
         pushToast('error', `${msg} Changes reverted.`);
+        return;
+      }
+
+      // 2. Refresh streaks in its own try/catch so failure never reverts the saved tick
+      if (repository.loadStreaks) {
+        const streakReqId = ++streakRequestIdRef.current;
+        try {
+          const freshStreaks = await repository.loadStreaks(today);
+          if (streakReqId !== streakRequestIdRef.current) return; // Ignore older response
+          setServerStreaks(freshStreaks);
+        } catch {
+          // Keep the saved tick; fall back to local streaks if this was the latest request
+          if (streakReqId === streakRequestIdRef.current) {
+            setServerStreaks(undefined);
+          }
+        }
       }
     },
-    [repository, pushToast],
+    [repository, today, pushToast],
   );
 
   const createHabit = useCallback(
@@ -191,7 +242,7 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
 
   const setHabitArchived = useCallback(
     async (habit: Habit, archive: boolean) => {
-      const archivedAt = archive ? getLocalToday() : null;
+      const archivedAt = archive ? today : null;
       const updated = await repository.setHabitArchived(habit.id, archivedAt);
       setData((prev) => ({
         ...prev,
@@ -204,7 +255,7 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
           : `Restored "${habit.name}".`,
       );
     },
-    [repository, pushToast],
+    [repository, today, pushToast],
   );
 
   const deleteHabit = useCallback(

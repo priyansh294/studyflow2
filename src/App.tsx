@@ -209,7 +209,7 @@ export function App() {
     return createLocalRepository();
   }, [user]);
 
-  const tracker = useTracker(repository, year, monthIndex);
+  const tracker = useTracker(repository, year, monthIndex, today);
 
   const dashboard = useMemo(
     () =>
