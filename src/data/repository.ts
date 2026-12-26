@@ -24,6 +24,7 @@ export interface UpdateHabitInput {
 export interface TrackerRepository {
   mode: 'local' | 'supabase';
   loadAll(monthStart: string, rangeEnd: string): Promise<TrackerData>;
+  loadStreaks?(asOf: string): Promise<Record<string, number>>;
   createHabit(input: CreateHabitInput, sortOrder: number): Promise<Habit>;
   createHabitsBulk(inputs: CreateHabitInput[], startSortOrder: number): Promise<Habit[]>;
   updateHabit(input: UpdateHabitInput): Promise<Habit>;

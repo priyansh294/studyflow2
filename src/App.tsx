@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BarChart3, CheckCircle2, Grid3X3, ListTodo, RefreshCw } from 'lucide-react';
 import type { Habit, HabitFrequency, MobileTab } from './types/tracker';
@@ -220,8 +220,9 @@ export function App() {
         habits: tracker.data.habits,
         logs: tracker.data.logs,
         studySessions: tracker.data.studySessions,
+        serverStreaks: tracker.serverStreaks,
       }),
-    [year, monthIndex, today, tracker.data.habits, tracker.data.logs, tracker.data.studySessions],
+    [year, monthIndex, today, tracker.data.habits, tracker.data.logs, tracker.data.studySessions, tracker.serverStreaks],
   );
 
   const monthLabel = useMemo(() => formatMonthLabel(year, monthIndex), [year, monthIndex]);

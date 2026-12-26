@@ -221,6 +221,7 @@ export function calcHabitMonthStats(
   weeks: MonthWeekGroup[],
   completedSet: Set<string>,
   today: string,
+  serverStreaks?: Record<string, number>,
 ): HabitMonthStats {
   const allDates = days.map((d) => d.date);
   const nonFutureDates = days.filter((d) => !d.isFuture).map((d) => d.date);
@@ -258,13 +259,17 @@ export function calcHabitMonthStats(
     possibleUpToToday = startedByToday ? targetPerMonth : 0;
   }
 
-  // Cap percent at 100 only if not exceeding possible? Showing real capped 100% keeps rings clean while keeping completed count exact.
   const percent = possibleUpToToday > 0
     ? Math.min(100, Math.round((completed / possibleUpToToday) * 100))
     : null;
   const goalPercent = goal > 0
     ? Math.min(100, Math.round((completed / goal) * 100))
     : null;
+
+  const currentStreak =
+    habit.frequency === 'daily' && serverStreaks && serverStreaks[habit.id] !== undefined
+      ? serverStreaks[habit.id]
+      : calcHabitStreak(habit, completedSet, today);
 
   return {
     habit,
@@ -273,7 +278,7 @@ export function calcHabitMonthStats(
     completed,
     percent,
     goalPercent,
-    currentStreak: calcHabitStreak(habit, completedSet, today),
+    currentStreak,
     streakUnit,
   };
 }
@@ -420,8 +425,9 @@ export function computeMonthDashboard(params: {
   habits: Habit[];
   logs: HabitLog[];
   studySessions: StudySession[];
+  serverStreaks?: Record<string, number>;
 }) {
-  const { year, monthIndex, today, habits, logs, studySessions } = params;
+  const { year, monthIndex, today, habits, logs, studySessions, serverStreaks } = params;
   const monthStart = getMonthStart(year, monthIndex);
   const monthEnd = getMonthEnd(year, monthIndex);
   const { days, weeks } = buildMonthCalendar(year, monthIndex, today);
@@ -433,7 +439,7 @@ export function computeMonthDashboard(params: {
     .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
 
   const habitStats = visibleHabits.map((h) =>
-    calcHabitMonthStats(h, days, weeks, completedSet, today),
+    calcHabitMonthStats(h, days, weeks, completedSet, today, serverStreaks),
   );
 
   const monthlyMetric = calcMonthlyCompletion(habitStats);

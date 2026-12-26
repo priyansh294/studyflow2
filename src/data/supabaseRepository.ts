@@ -109,6 +109,17 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
       };
     },
 
+    async loadStreaks(asOf: string): Promise<Record<string, number>> {
+      const { data, error } = await client.rpc('get_habit_streaks', { p_as_of: asOf });
+      if (error) throw new Error(error.message);
+
+      const map: Record<string, number> = {};
+      for (const row of (data ?? []) as Array<{ habit_id: string; current_streak: number }>) {
+        map[row.habit_id] = row.current_streak;
+      }
+      return map;
+    },
+
     async createHabit(input: CreateHabitInput, sortOrder: number): Promise<Habit> {
       const { data, error } = await client
         .from('habits')

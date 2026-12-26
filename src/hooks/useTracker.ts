@@ -30,6 +30,7 @@ const EMPTY_DATA: TrackerData = {
 
 export function useTracker(repository: TrackerRepository, year: number, monthIndex: number) {
   const [data, setData] = useState<TrackerData>(EMPTY_DATA);
+  const [serverStreaks, setServerStreaks] = useState<Record<string, number> | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -58,9 +59,15 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
     setLoading(true);
     setLoadError(null);
     try {
-      const loaded = await repository.loadAll(monthStart, monthEnd);
+      const [loaded, streaks] = await Promise.all([
+        repository.loadAll(monthStart, monthEnd),
+        repository.loadStreaks
+          ? repository.loadStreaks(getLocalToday())
+          : Promise.resolve(undefined),
+      ]);
       if (requestId !== requestIdRef.current) return; // Ignore stale response
       setData(loaded);
+      setServerStreaks(streaks);
     } catch (err) {
       if (requestId !== requestIdRef.current) return; // Ignore stale error
       const msg = err instanceof Error ? err.message : 'Unable to load tracker data.';
@@ -119,6 +126,10 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
 
       try {
         await repository.setHabitLog(habitId, logDate, nextCompleted);
+        if (repository.loadStreaks) {
+          const freshStreaks = await repository.loadStreaks(today);
+          setServerStreaks(freshStreaks);
+        }
       } catch (err) {
         // Revert optimistic tick cleanly on error
         setData((prev) => ({ ...prev, logs: prevLogs }));
@@ -317,6 +328,7 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
 
   return {
     data,
+    serverStreaks,
     loading,
     loadError,
     toasts,
