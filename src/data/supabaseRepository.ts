@@ -10,6 +10,37 @@ import type {
 import { addDays, getLocalToday } from '../lib/dates';
 import type { CreateHabitInput, TrackerRepository, UpdateHabitInput } from './repository';
 
+const PAGE_SIZE = 1000;
+
+async function fetchAllHabitLogs(
+  client: SupabaseClient,
+  logsStart: string,
+  rangeEnd: string,
+): Promise<TrackerData['logs']> {
+  const all: TrackerData['logs'] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await client
+      .from('habit_logs')
+      .select('habit_id, user_id, log_date, completed')
+      .gte('log_date', logsStart)
+      .lte('log_date', rangeEnd)
+      .order('log_date', { ascending: true })
+      .order('habit_id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+
+    all.push(...(data as TrackerData['logs']));
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return all;
+}
+
 /**
  * Supabase Postgres repository enforcing Row Level Security (RLS).
  * Every table restricts SELECT/INSERT/UPDATE/DELETE to `auth.uid() = user_id`.
@@ -23,17 +54,13 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
       const logsStart = addDays(monthStart, -90);
       const tasksStart = addDays(monthStart, -7);
 
-      const [habitsRes, logsRes, tasksRes, checkinsRes, reflectionsRes, studyRes] = await Promise.all([
+      const [habitsRes, logs, tasksRes, checkinsRes, reflectionsRes, studyRes] = await Promise.all([
         client
           .from('habits')
           .select('*')
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: true }),
-        client
-          .from('habit_logs')
-          .select('habit_id, user_id, log_date, completed')
-          .gte('log_date', logsStart)
-          .lte('log_date', rangeEnd),
+        fetchAllHabitLogs(client, logsStart, rangeEnd),
         client
           .from('period_tasks')
           .select('*')
@@ -59,7 +86,6 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
 
       const firstError =
         habitsRes.error ||
-        logsRes.error ||
         tasksRes.error ||
         checkinsRes.error ||
         reflectionsRes.error ||
@@ -69,7 +95,7 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
 
       return {
         habits: (habitsRes.data ?? []) as Habit[],
-        logs: (logsRes.data ?? []) as TrackerData['logs'],
+        logs,
         tasks: (tasksRes.data ?? []) as PeriodTask[],
         checkins: ((checkinsRes.data ?? []) as Array<{ user_id: string; checkin_date: string; mood: number | null; sleep_hours: number | string | null }>).map((c) => ({
           ...c,
@@ -128,11 +154,13 @@ export function createSupabaseRepository(client: SupabaseClient, userId: string)
     },
 
     async reorderHabits(orderedIds: string[]): Promise<void> {
-      await Promise.all(
+      const results = await Promise.all(
         orderedIds.map((id, idx) =>
           client.from('habits').update({ sort_order: idx }).eq('id', id),
         ),
       );
+      const firstError = results.find((r) => r.error)?.error;
+      if (firstError) throw new Error(`Failed to save habit order: ${firstError.message}`);
     },
 
     async setHabitArchived(id: string, archivedAt: string | null): Promise<Habit> {

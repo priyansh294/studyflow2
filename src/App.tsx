@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BarChart3, CheckCircle2, Grid3X3, ListTodo, RefreshCw } from 'lucide-react';
 import type { Habit, HabitFrequency, MobileTab } from './types/tracker';
@@ -11,28 +11,122 @@ import { useTracker } from './hooks/useTracker';
 import { Header } from './components/Header';
 import { MonthSelector } from './components/MonthSelector';
 import { SummaryRings } from './components/SummaryRings';
-import { DailyBarChart } from './components/DailyBarChart';
 import { TopHabitsCard } from './components/TopHabitsCard';
 import { PlantCard } from './components/PlantCard';
 import { HabitGrid } from './components/HabitGrid';
 import { TodayView } from './components/TodayView';
-import { MoodSleepSection } from './components/MoodSleepSection';
 import { TasksAndReflections } from './components/TasksAndReflections';
 import { EmptyState } from './components/EmptyState';
-import { HabitModal } from './components/HabitModal';
-import { AuthModal } from './components/AuthModal';
-import { ExportCsvModal } from './components/ExportCsvModal';
-import { StudyHoursModal } from './components/StudyHoursModal';
 import { ToastStack } from './components/Toast';
 
-export function App() {
-  const today = useMemo(() => getLocalToday(), []);
-  const initialDate = useMemo(() => parseLocalDate(today), [today]);
+// Task 8: Lazy-load heavy charts and modals to reduce initial JS bundle
+const DailyBarChart = lazy(() =>
+  import('./components/DailyBarChart').then((m) => ({ default: m.DailyBarChart })),
+);
+const MoodSleepSection = lazy(() =>
+  import('./components/MoodSleepSection').then((m) => ({ default: m.MoodSleepSection })),
+);
+const HabitModal = lazy(() =>
+  import('./components/HabitModal').then((m) => ({ default: m.HabitModal })),
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
+);
+const ExportCsvModal = lazy(() =>
+  import('./components/ExportCsvModal').then((m) => ({ default: m.ExportCsvModal })),
+);
+const StudyHoursModal = lazy(() =>
+  import('./components/StudyHoursModal').then((m) => ({ default: m.StudyHoursModal })),
+);
 
-  const [year, setYear] = useState(initialDate.getFullYear());
-  const [monthIndex, setMonthIndex] = useState(initialDate.getMonth());
+function ResetPasswordModal({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!supabase) return;
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    const { error: updateErr } = await supabase.auth.updateUser({ password });
+    setSaving(false);
+    if (updateErr) {
+      setError(updateErr.message);
+      return;
+    }
+    onDone();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reset-password-title"
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+      >
+        <h2 id="reset-password-title" className="text-lg font-bold text-slate-900">
+          Set new password
+        </h2>
+        <p className="text-xs text-slate-600">
+          Enter a new password (at least 8 characters) for your StudyFlow account.
+        </p>
+        <input
+          type="password"
+          required
+          autoFocus
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="New password"
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+        />
+        <input
+          type="password"
+          required
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder="Confirm new password"
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+        />
+        {error && <p className="text-xs text-rose-600">{error}</p>}
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full rounded-xl bg-teal-700 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+        >
+          {saving ? 'Updating...' : 'Update password'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function App() {
+  // Task 6: Keep "today" fresh across midnight when the tab stays open
+  const [today, setToday] = useState(() => getLocalToday());
+  const todayDate = useMemo(() => parseLocalDate(today), [today]);
+
+  const [year, setYear] = useState(todayDate.getFullYear());
+  const [monthIndex, setMonthIndex] = useState(todayDate.getMonth());
   const [mobileTab, setMobileTab] = useState<MobileTab>('today');
   const [user, setUser] = useState<User | null>(null);
+  // Task 5: Wait for initial session check before mounting local/demo mode
+  const [authLoading, setAuthLoading] = useState(Boolean(isSupabaseConfigured && supabase));
+  // Task 3: Track PASSWORD_RECOVERY auth event
+  const [isRecoveringPassword, setIsRecoveringPassword] = useState(false);
 
   // Modals
   const [habitModalOpen, setHabitModalOpen] = useState(false);
@@ -41,16 +135,67 @@ export function App() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [studyModalDate, setStudyModalDate] = useState<string | null>(null);
 
+  // Schedule midnight rollover + tab visibility refresh for "today"
+  useEffect(() => {
+    let timeoutId: number;
+
+    const scheduleNextMidnight = () => {
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        1,
+      );
+      const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - now.getTime());
+
+      timeoutId = window.setTimeout(() => {
+        const nextToday = getLocalToday();
+        setToday(nextToday);
+        scheduleNextMidnight();
+      }, msUntilMidnight);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        const current = getLocalToday();
+        setToday((prev) => (prev === current ? prev : current));
+      }
+    };
+
+    scheduleNextMidnight();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
   // Track Supabase Auth session when configured
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
     let active = true;
+
     void supabase.auth.getSession().then(({ data }) => {
-      if (active) setUser(data.session?.user ?? null);
+      if (!active) return;
+      setUser(data.session?.user ?? null);
+      setAuthLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
       setUser(session?.user ?? null);
+      setAuthLoading(false);
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveringPassword(true);
+      }
     });
+
     return () => {
       active = false;
       sub.subscription.unsubscribe();
@@ -81,7 +226,7 @@ export function App() {
 
   const monthLabel = useMemo(() => formatMonthLabel(year, monthIndex), [year, monthIndex]);
   const isCurrentMonth =
-    year === initialDate.getFullYear() && monthIndex === initialDate.getMonth();
+    year === todayDate.getFullYear() && monthIndex === todayDate.getMonth();
 
   const archivedOtherHabits = useMemo(() => {
     const visibleIds = new Set(dashboard.visibleHabits.map((h) => h.id));
@@ -139,6 +284,18 @@ export function App() {
     const nextMood = todayCheckin?.mood === mood ? null : mood;
     await tracker.saveCheckin(today, nextMood, todayCheckin?.sleep_hours ?? null);
   };
+
+  // Task 5: Show loading spinner while Supabase session is being checked
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <div className="flex flex-col items-center gap-3 text-slate-600 text-sm">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" />
+          <span>Checking session...</span>
+        </div>
+      </div>
+    );
+  }
 
   const hasVisibleHabits = dashboard.visibleHabits.length > 0;
 
@@ -209,8 +366,8 @@ export function App() {
                 setMonthIndex(m);
               }}
               onJumpToday={() => {
-                setYear(initialDate.getFullYear());
-                setMonthIndex(initialDate.getMonth());
+                setYear(todayDate.getFullYear());
+                setMonthIndex(todayDate.getMonth());
               }}
             />
 
@@ -271,7 +428,9 @@ export function App() {
             <div className={mobileTab === 'insights' ? 'block' : 'hidden md:block'}>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div className="lg:col-span-6 xl:col-span-6">
-                  <DailyBarChart series={dashboard.dailySeries} weeks={dashboard.weeks} />
+                  <Suspense fallback={<div className="h-64 rounded-2xl border border-slate-100 bg-slate-50 animate-pulse" />}>
+                    <DailyBarChart series={dashboard.dailySeries} weeks={dashboard.weeks} />
+                  </Suspense>
                 </div>
                 <div className="lg:col-span-3 xl:col-span-3">
                   <TopHabitsCard topHabits={dashboard.topHabits} />
@@ -311,15 +470,17 @@ export function App() {
 
             {/* Section 4 (Desktop & Mobile Insights tab): Mood & Sleep */}
             <div className={mobileTab === 'insights' ? 'block' : 'hidden md:block'}>
-              <MoodSleepSection
-                days={dashboard.days}
-                checkins={tracker.data.checkins}
-                monthStart={dashboard.monthStart}
-                monthEnd={dashboard.monthEnd}
-                today={today}
-                onSaveCheckin={tracker.saveCheckin}
-                onDeleteCheckin={tracker.deleteCheckin}
-              />
+              <Suspense fallback={<div className="h-64 rounded-2xl border border-slate-100 bg-slate-50 animate-pulse" />}>
+                <MoodSleepSection
+                  days={dashboard.days}
+                  checkins={tracker.data.checkins}
+                  monthStart={dashboard.monthStart}
+                  monthEnd={dashboard.monthEnd}
+                  today={today}
+                  onSaveCheckin={tracker.saveCheckin}
+                  onDeleteCheckin={tracker.deleteCheckin}
+                />
+              </Suspense>
             </div>
 
             {/* Section 5 (Desktop & Mobile Tasks tab): Weekly/Monthly Tasks & Reflections */}
@@ -375,42 +536,61 @@ export function App() {
         </div>
       </nav>
 
-      {/* Modals */}
-      <HabitModal
-        open={habitModalOpen}
-        habit={editingHabit}
-        onClose={() => setHabitModalOpen(false)}
-        onSave={handleSaveHabit}
-        onArchiveToggle={tracker.setHabitArchived}
-        onDelete={tracker.deleteHabit}
-      />
+      {/* Lazy-loaded Modals */}
+      <Suspense fallback={null}>
+        {habitModalOpen && (
+          <HabitModal
+            open={habitModalOpen}
+            habit={editingHabit}
+            onClose={() => setHabitModalOpen(false)}
+            onSave={handleSaveHabit}
+            onArchiveToggle={tracker.setHabitArchived}
+            onDelete={tracker.deleteHabit}
+          />
+        )}
 
-      <AuthModal
-        open={authModalOpen}
-        user={user}
-        onClose={() => setAuthModalOpen(false)}
-      />
+        {authModalOpen && (
+          <AuthModal
+            open={authModalOpen}
+            user={user}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        )}
 
-      <ExportCsvModal
-        open={exportModalOpen}
-        monthLabel={monthLabel}
-        monthStart={dashboard.monthStart}
-        days={dashboard.days}
-        habitStats={dashboard.habitStats}
-        completedSet={dashboard.completedSet}
-        studySessions={tracker.data.studySessions}
-        checkins={tracker.data.checkins}
-        onClose={() => setExportModalOpen(false)}
-      />
+        {exportModalOpen && (
+          <ExportCsvModal
+            open={exportModalOpen}
+            monthLabel={monthLabel}
+            monthStart={dashboard.monthStart}
+            days={dashboard.days}
+            habitStats={dashboard.habitStats}
+            completedSet={dashboard.completedSet}
+            studySessions={tracker.data.studySessions}
+            checkins={tracker.data.checkins}
+            onClose={() => setExportModalOpen(false)}
+          />
+        )}
 
-      <StudyHoursModal
-        open={studyModalDate !== null}
-        initialDate={studyModalDate ?? today}
-        days={dashboard.days}
-        studySessions={tracker.data.studySessions}
-        onClose={() => setStudyModalDate(null)}
-        onSave={tracker.saveStudyHours}
-      />
+        {studyModalDate !== null && (
+          <StudyHoursModal
+            open={studyModalDate !== null}
+            initialDate={studyModalDate ?? today}
+            days={dashboard.days}
+            studySessions={tracker.data.studySessions}
+            onClose={() => setStudyModalDate(null)}
+            onSave={tracker.saveStudyHours}
+          />
+        )}
+      </Suspense>
+
+      {isRecoveringPassword && (
+        <ResetPasswordModal
+          onDone={() => {
+            setIsRecoveringPassword(false);
+            tracker.pushToast('success', 'Password updated successfully.');
+          }}
+        />
+      )}
 
       <ToastStack toasts={tracker.toasts} onDismiss={tracker.dismissToast} />
     </div>

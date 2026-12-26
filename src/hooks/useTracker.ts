@@ -34,6 +34,7 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastSeq = useRef(0);
+  const requestIdRef = useRef(0);
   const dataRef = useRef<TrackerData>(data);
   dataRef.current = data;
 
@@ -53,17 +54,22 @@ export function useTracker(repository: TrackerRepository, year: number, monthInd
   }, []);
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setLoadError(null);
     try {
       const loaded = await repository.loadAll(monthStart, monthEnd);
+      if (requestId !== requestIdRef.current) return; // Ignore stale response
       setData(loaded);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return; // Ignore stale error
       const msg = err instanceof Error ? err.message : 'Unable to load tracker data.';
       setLoadError(msg);
       pushToast('error', msg);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [repository, monthStart, monthEnd, pushToast]);
 
