@@ -1,4 +1,4 @@
-import type {
+ import type {
   DailyCheckin,
   Habit,
   HabitLog,
@@ -10,7 +10,7 @@ import type {
 import { addDays, getIsoWeekStart, getLocalToday, monthStartFromDate } from '../lib/dates';
 import type { CreateHabitInput, TrackerRepository, UpdateHabitInput } from './repository';
 
-const STORAGE_KEY = 'studyflow_v2_tracker_data_v1';
+const STORAGE_KEY = 'studyflow_v2_tracker_data_v2';
 const DEMO_USER_ID = 'local-demo-user';
 
 function uid(): string {
@@ -27,8 +27,7 @@ function seeded(n: number): number {
 }
 
 /**
- * Generates an inviting first-run demo month so the dashboard immediately demonstrates
- * weekly tints, streaks, rings, daily chart, mood/sleep trends, plant growth, and study hours.
+ * Generates an inviting demo month when the user explicitly clicks "Reset demo".
  */
 export function buildDemoSeed(): TrackerData {
   const today = getLocalToday();
@@ -63,7 +62,6 @@ export function buildDemoSeed(): TrackerData {
   const checkins: DailyCheckin[] = [];
   const studySessions: StudySession[] = [];
 
-  // Fill previous month + current month up to yesterday (leave some unticked today so user can experience ticking!)
   let cursor = prevMonthStart;
   let daySeed = 1;
   while (cursor <= today) {
@@ -73,14 +71,13 @@ export function buildDemoSeed(): TrackerData {
     habitDefs.forEach((def, hIdx) => {
       if (def.frequency === 'daily') {
         const shouldTick = isToday
-          ? hIdx < 2 // 2 done today so Today list feels alive and actionable
+          ? hIdx < 2
           : (hIdx === 0 && cursor >= addDays(today, -6)) || seeded(daySeed * 17 + hIdx * 31) < def.rate;
         if (shouldTick) {
           logs.push({ habit_id: habits[hIdx].id, user_id: DEMO_USER_ID, log_date: cursor, completed: true });
         }
       } else if (def.frequency === 'weekly') {
         const dow = new Date(`${cursor}T12:00:00`).getDay();
-        // Tick on Sundays (or Thursdays for variety)
         if ((hIdx === 5 && dow === 6 && !isToday) || (hIdx === 6 && dow === 0 && !isToday)) {
           if (seeded(daySeed * 23 + hIdx) < def.rate) {
             logs.push({ habit_id: habits[hIdx].id, user_id: DEMO_USER_ID, log_date: cursor, completed: true });
@@ -179,13 +176,17 @@ export function buildDemoSeed(): TrackerData {
   return { habits, logs, tasks, checkins, reflections, studySessions };
 }
 
+function emptyData(): TrackerData {
+  return { habits: [], logs: [], tasks: [], checkins: [], reflections: [], studySessions: [] };
+}
+
 function readStorage(): TrackerData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const seed = buildDemoSeed();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-      return seed;
+      const empty = emptyData();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(empty));
+      return empty;
     }
     const parsed = JSON.parse(raw) as Partial<TrackerData>;
     return {
@@ -197,7 +198,7 @@ function readStorage(): TrackerData {
       studySessions: Array.isArray(parsed.studySessions) ? parsed.studySessions : [],
     };
   } catch {
-    return buildDemoSeed();
+    return emptyData();
   }
 }
 
@@ -205,7 +206,6 @@ function writeStorage(data: TrackerData): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Surface storage quota failure so optimistic UI can roll back
     throw new Error('Could not save to browser storage (storage may be full or restricted).');
   }
 }
@@ -410,7 +410,7 @@ export function createLocalRepository(): TrackerRepository {
     },
 
     async clearAllDemoData() {
-      writeStorage({ habits: [], logs: [], tasks: [], checkins: [], reflections: [], studySessions: [] });
+      writeStorage(emptyData());
     },
   };
 }
