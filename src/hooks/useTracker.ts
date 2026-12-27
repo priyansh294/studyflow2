@@ -145,8 +145,8 @@ export function useTracker(
   /** FR-03 & NFR: Optimistic tick (<100ms) with revert only if saving the tick itself fails. */
   const toggleHabitLog = useCallback(
     async (habitId: string, logDate: string) => {
-      if (logDate > today) {
-        pushToast('info', 'Future dates cannot be ticked.');
+      if (logDate !== today) {
+        pushToast('info', 'Only today can be ticked.');
         return;
       }
 

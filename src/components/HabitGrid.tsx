@@ -95,7 +95,7 @@ export function HabitGrid({
             Monthly Habit Grid
           </h2>
           <p className="text-xs text-slate-600">
-            One tap ticks a habit. Future dates (hatched) are locked. Scroll sideways on small screens.
+            One tap ticks today&apos;s habit. Past and future dates are locked. Scroll sideways on small screens.
           </p>
         </div>
 
@@ -187,7 +187,7 @@ export function HabitGrid({
                     <span className="sr-only">
                       {formatShortDate(day.date)}
                       {day.isToday ? ' (Today)' : ''}
-                      {day.isFuture ? ' (Future, locked)' : ''}
+                      {day.isFuture ? ' (Future, locked)' : !day.isToday ? ' (Past, locked)' : ''}
                     </span>
                   </th>
                 );
@@ -294,19 +294,21 @@ export function HabitGrid({
                     </div>
                   </th>
 
-                  {/* Date tick cells */}
+                  {/* Date tick cells — ONLY today is tickable; past & future are locked */}
                   {days.map((day) => {
                     const theme = getWeekTheme(day.weekIndex);
                     const checked = completedSet.has(`${habit.id}|${day.date}`);
                     const isWeekEnd =
                       day.dayOfWeek === 0 || day.dayOfMonth === days.length;
-                    const cellLocked = day.isFuture;
+                    const isFuture = day.isFuture;
+                    const isPast = !day.isToday && !day.isFuture;
+                    const cellLocked = !day.isToday;
 
                     return (
                       <td
                         key={day.date}
                         className={`p-0 text-center align-middle ${
-                          cellLocked
+                          isFuture
                             ? 'future-cell-pattern bg-slate-50'
                             : day.isToday
                               ? 'bg-teal-50/70'
@@ -317,29 +319,35 @@ export function HabitGrid({
                           type="button"
                           disabled={cellLocked}
                           onClick={() => onToggleTick(habit.id, day.date)}
-                          aria-pressed={cellLocked ? undefined : checked}
+                          aria-pressed={isFuture ? undefined : checked}
                           aria-label={
-                            cellLocked
+                            isFuture
                               ? `${habit.name}, ${formatShortDate(day.date)}, future date locked`
-                              : `${habit.name}, ${formatShortDate(day.date)}: ${checked ? 'completed' : 'not completed'}`
+                              : isPast
+                                ? `${habit.name}, ${formatShortDate(day.date)}: ${checked ? 'completed' : 'not completed'} (past date locked)`
+                                : `${habit.name}, ${formatShortDate(day.date)}: ${checked ? 'completed' : 'not completed'}`
                           }
                           className={`flex h-9 w-full min-w-[30px] items-center justify-center transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-700 ${
                             cellLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-black/5'
                           }`}
                         >
-                          {cellLocked ? (
+                          {isFuture ? (
                             <span className="h-1 w-1 rounded-full bg-slate-300" aria-hidden="true" />
                           ) : checked ? (
                             <span
                               style={{ backgroundColor: theme.checkedHex }}
-                              className="animate-tick-pop flex h-[22px] w-[22px] items-center justify-center rounded-md text-white shadow-2xs"
+                              className={`animate-tick-pop flex h-[22px] w-[22px] items-center justify-center rounded-md text-white shadow-2xs ${
+                                isPast ? 'opacity-65' : ''
+                              }`}
                             >
                               <Check className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />
                             </span>
                           ) : (
                             <span
                               className={`h-[20px] w-[20px] rounded-md border bg-white/80 transition-colors ${
-                                day.isToday ? 'border-teal-500 border-dashed' : 'border-slate-300'
+                                day.isToday
+                                  ? 'border-teal-500 border-dashed'
+                                  : 'border-slate-200 opacity-45'
                               }`}
                               aria-hidden="true"
                             />
