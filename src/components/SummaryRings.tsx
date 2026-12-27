@@ -2,6 +2,16 @@ import { Clock } from 'lucide-react';
 import type { RatioMetric } from '../types/tracker';
 import { formatShortDate } from '../lib/dates';
 
+function formatDuration(hours: number): string {
+  const totalMinutes = Math.round(hours * 60);
+  if (totalMinutes <= 0) return '0m';
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
 interface RingCardProps {
   label: string;
   subtitle: string;
@@ -97,6 +107,7 @@ export function SummaryRings({
       : formatShortDate(dailyRingDate);
 
   const weeklySub = weeklyRingLabel ? `Week ${weeklyRingLabel}` : 'No active week';
+  const durationLabel = formatDuration(totalStudyHours);
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -128,19 +139,19 @@ export function SummaryRings({
         type="button"
         onClick={onLogStudyHours}
         className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xs hover:border-teal-300 hover:bg-teal-50/30 transition-colors cursor-pointer"
-        aria-label={`Study hours this month: ${totalStudyHours} hours. Click to log or edit Focus Mode hours.`}
+        aria-label={`Focus time this month: ${durationLabel}. Click to start Pomodoro focus session.`}
       >
         <div className="flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-full bg-teal-50 border-2 border-teal-200 text-teal-800">
           <Clock className="h-5 w-5 mb-0.5" aria-hidden="true" />
-          <span className="text-xs font-bold tabular-nums">{totalStudyHours}h</span>
+          <span className="text-xs font-bold tabular-nums">{durationLabel}</span>
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Focus Hours</p>
           <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
-            {totalStudyHours} hrs logged
+            {durationLabel} logged
           </p>
           <span className="mt-1.5 inline-flex items-center rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-900">
-            Log / sync hours
+            Start Focus
           </span>
         </div>
       </button>

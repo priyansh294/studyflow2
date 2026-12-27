@@ -403,7 +403,7 @@ export function App() {
               monthlyMetric={dashboard.monthlyMetric}
               totalStudyHours={dashboard.totalStudyHours}
               today={today}
-              onLogStudyHours={() => setStudyModalDate(today)}
+              onLogStudyHours={() => setPomodoroOpen(true)}
             />
           </div>
         </section>
