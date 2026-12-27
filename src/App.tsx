@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { BarChart3, CheckCircle2, Grid3X3, ListTodo, RefreshCw, Timer } from 'lucide-react';
+import { BarChart3, CheckCircle2, Grid3X3, ListTodo, RefreshCw } from 'lucide-react';
 import type { Habit, HabitFrequency, MobileTab } from './types/tracker';
 import { computeMonthDashboard } from './lib/calculations';
 import { formatMonthLabel, getLocalToday, parseLocalDate } from './lib/dates';
@@ -37,9 +37,6 @@ const ExportCsvModal = lazy(() =>
 );
 const StudyHoursModal = lazy(() =>
   import('./components/StudyHoursModal').then((m) => ({ default: m.StudyHoursModal })),
-);
-const PomodoroModal = lazy(() =>
-  import('./components/PomodoroModal').then((m) => ({ default: m.PomodoroModal })),
 );
 
 function ResetPasswordModal({ onDone }: { onDone: () => void }) {
@@ -137,7 +134,6 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [studyModalDate, setStudyModalDate] = useState<string | null>(null);
-  const [pomodoroOpen, setPomodoroOpen] = useState(false);
 
   // Schedule midnight rollover + tab visibility refresh for "today"
   useEffect(() => {
@@ -376,22 +372,11 @@ export function App() {
               }}
             />
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setPomodoroOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100 cursor-pointer"
-              >
-                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
-                Pomodoro
-              </button>
-
-              <p className="text-xs font-medium text-slate-600 hidden sm:block">
-                {hasVisibleHabits
-                  ? `${dashboard.visibleHabits.length} habits tracked · Monday-start weeks`
-                  : 'No habits yet for this month'}
-              </p>
-            </div>
+            <p className="text-xs font-medium text-slate-600 hidden sm:block">
+              {hasVisibleHabits
+                ? `${dashboard.visibleHabits.length} habits tracked · Monday-start weeks`
+                : 'No habits yet for this month'}
+            </p>
           </div>
 
           <div className={mobileTab === 'insights' ? 'block' : 'hidden md:block'}>
@@ -402,8 +387,11 @@ export function App() {
               weeklyRingLabel={dashboard.weeklyRingLabel}
               monthlyMetric={dashboard.monthlyMetric}
               totalStudyHours={dashboard.totalStudyHours}
+              todayStudyHours={Number(todayStudyHours)}
               today={today}
-              onLogStudyHours={() => setPomodoroOpen(true)}
+              onCompleteFocus={(date, totalHours) =>
+                tracker.saveStudyHours(date, totalHours, 'focus_mode')
+              }
             />
           </div>
         </section>
@@ -595,18 +583,6 @@ export function App() {
             studySessions={tracker.data.studySessions}
             onClose={() => setStudyModalDate(null)}
             onSave={tracker.saveStudyHours}
-          />
-        )}
-
-        {pomodoroOpen && (
-          <PomodoroModal
-            isOpen={pomodoroOpen}
-            today={today}
-            currentTodayHours={Number(todayStudyHours)}
-            onClose={() => setPomodoroOpen(false)}
-            onCompleteFocus={(date, totalHours) =>
-              tracker.saveStudyHours(date, totalHours, 'focus_mode')
-            }
           />
         )}
       </Suspense>
