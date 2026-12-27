@@ -253,9 +253,7 @@ export function calcHabitMonthStats(
     const activeAll = countActiveDaysInList(habit, allDates);
     const activeSoFar = countActiveDaysInList(habit, nonFutureDates);
     goal = habit.goal_target ?? activeAll;
-    possibleUpToToday = habit.goal_target
-      ? Math.min(habit.goal_target, activeSoFar)
-      : activeSoFar;
+    possibleUpToToday = habit.goal_target ?? activeSoFar;
   } else if (habit.frequency === 'weekly') {
     streakUnit = 'week';
     const targetPerWeek = Math.max(1, habit.goal_target ?? 1);

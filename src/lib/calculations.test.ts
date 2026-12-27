@@ -242,4 +242,4 @@ describe('StudyFlow 2.0 Section 4 calculation rules', () => {
     expect(stats.completed).toBe(5);
     expect(stats.goal).toBe(31);
   });
-});
+}); 
